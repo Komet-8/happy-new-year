@@ -1,0 +1,66 @@
+# Digital Human Pipeline config. Copy to dhp.toml and edit.
+
+[pipeline]
+tts = "cosyvoice2"        # cosyvoice2 | indextts2 | edge_tts
+align = "whisperx"        # whisperx | aeneas
+lipsync = "musetalk"      # musetalk | sadtalker | heygem
+compose = "ffmpeg"
+
+[encryption]
+# Leave passphrase empty to be prompted at runtime; never commit secrets.
+enabled = false
+passphrase = ""
+# scrypt cost parameters (RFC 7914). Bump n for higher security at startup cost.
+n = 16384
+r = 8
+p = 1
+
+[render]
+fps = 30
+resolution = "1080x1920"   # 9:16 for short-form vertical
+subtitle_font = "Source Han Sans SC Bold"
+subtitle_size = 64
+subtitle_outline = 4
+endcard_seconds = 3
+
+[batch]
+workers = 2
+# Variation pools used to perturb each output so platforms don't flag
+# duplicates. The pipeline picks one item per pool per job.
+avatars = ["avatars/doc_a.png", "avatars/doc_b.png"]
+backgrounds = ["bg/clinic_1.jpg", "bg/clinic_2.jpg"]
+openings = ["大家好，今天聊一个常见问题：", "门诊里经常有人问：", "今天分享一个小知识："]
+bgm = ["bgm/soft_1.m4a", "bgm/soft_2.m4a"]
+
+[backends.cosyvoice2]
+# Path to your CosyVoice2 checkout; the adapter shells out to its CLI.
+repo = "/opt/CosyVoice"
+voice_prompt = "voices/host_prompt.wav"
+voice_text = "您好，这是一段示例提示音。"
+
+[backends.indextts2]
+repo = "/opt/IndexTTS2"
+speaker = "host_a"
+
+[backends.edge_tts]
+voice = "zh-CN-XiaoxiaoNeural"
+
+[backends.whisperx]
+model = "large-v3"
+device = "cuda"
+language = "zh"
+
+[backends.aeneas]
+language = "zho"
+
+[backends.musetalk]
+repo = "/opt/MuseTalk"
+avatar_image = "avatars/doc_a.png"
+bbox_shift = 0
+
+[backends.sadtalker]
+repo = "/opt/SadTalker"
+
+[backends.heygem]
+# HeyGem ships as a desktop app; we drive its CLI exporter.
+cli = "/opt/HeyGem/heygem-cli"
