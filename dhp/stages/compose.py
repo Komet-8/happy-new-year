@@ -1,8 +1,16 @@
-"""FFmpeg compose: burn subtitles, append visible end card, mix BGM."""
+"""FFmpeg compose: 抠像换背景 + 烧字幕 + 拼片尾卡 + 混 BGM。
+
+背景切换两种策略：
+- chromakey:  数字人视频本身是绿幕，用 FFmpeg chromakey 抠绿
+- overlay:    数字人已是透明 PNG 序列 / 带 alpha 通道，直接 overlay
+- none:       不换背景（默认，沿用 lip-sync 原背景）
+
+策略由 job.variation.background 是否存在 + avatar 元数据里的 chroma_key
+共同决定。
+"""
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
 
 from ..config import Config
@@ -12,7 +20,6 @@ from ._shell import run
 
 def _ass_style(cfg: Config) -> str:
     r = cfg.render
-    # libass force_style — large, high-contrast, outlined captions
     return (
         f"FontName={r.subtitle_font},"
         f"FontSize={r.subtitle_size},"
@@ -26,16 +33,67 @@ def _ass_style(cfg: Config) -> str:
     )
 
 
+def _composite_background(
+    video: Path,
+    background: str,
+    out: Path,
+    cfg: Config,
+    mode: str = "chromakey",
+) -> Path:
+    """把数字人视频抠像后叠到背景上。
+
+    mode:
+      chromakey  绿幕抠像（默认 0x00B140 容差 0.18，柔边 0.10）
+      overlay    直接 alpha overlay（用于已是透明的素材）
+    """
+    w, h = cfg.render.resolution.split("x")
+    bg_path = Path(background)
+    bg_is_image = bg_path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+
+    bg_input = (
+        ["-loop", "1", "-i", str(bg_path)] if bg_is_image
+        else ["-stream_loop", "-1", "-i", str(bg_path)]
+    )
+    if mode == "chromakey":
+        fc = (
+            f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}[bg];"
+            f"[0:v]chromakey=0x00B140:0.18:0.10,"
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x00000000[fg];"
+            f"[bg][fg]overlay=shortest=1:format=auto[v]"
+        )
+    else:  # overlay
+        fc = (
+            f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}[bg];"
+            f"[bg][0:v]overlay=shortest=1:format=auto[v]"
+        )
+    run(
+        [
+            "ffmpeg", "-y",
+            "-i", str(video),
+            *bg_input,
+            "-filter_complex", fc,
+            "-map", "[v]", "-map", "0:a?",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac",
+            "-shortest",
+            str(out),
+        ]
+    )
+    return out
+
+
 def _make_endcard(job: Job, cfg: Config) -> Path:
-    """Render a static end card with summary text using FFmpeg's lavfi+drawtext."""
     out = job.workdir / "endcard.mp4"
     w, h = cfg.render.resolution.split("x")
     dur = cfg.render.endcard_seconds
-    # Strip script to a short summary (first sentence) to surface on the card
     summary = job.script_text.split("。")[0][:40]
-    # Escape for drawtext: backslashes, colons, single quotes
+
     def esc(s: str) -> str:
         return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\\\'")
+
     text = esc(summary)
     run(
         [
@@ -60,7 +118,19 @@ def ffmpeg(job: Job, cfg: Config) -> Artifact:
     video = job.artifacts["video"].path
     srt = job.artifacts["subtitles"].path
     bgm = job.variation.bgm
-    # 1) burn captions onto the lip-sync video
+    background = job.variation.background
+
+    # 1) 抠像换背景（若有）
+    if background:
+        chroma = bool(job.artifacts["video"].meta.get("chroma_key", False))
+        switched = job.workdir / "bg_switched.mp4"
+        _composite_background(
+            video, background, switched, cfg,
+            mode="chromakey" if chroma else "overlay",
+        )
+        video = switched
+
+    # 2) 烧字幕 + 混 BGM
     subbed = job.workdir / "subbed.mp4"
     vf = f"subtitles='{srt}':force_style='{_ass_style(cfg)}'"
     inputs = ["-i", str(video)]
@@ -79,7 +149,8 @@ def ffmpeg(job: Job, cfg: Config) -> Artifact:
          "-c:a", "aac", "-shortest",
          str(subbed)]
     )
-    # 2) endcard concat
+
+    # 3) 拼片尾卡片
     endcard = _make_endcard(job, cfg)
     concat_list = job.workdir / "concat.txt"
     concat_list.write_text(f"file '{subbed}'\nfile '{endcard}'\n", encoding="utf-8")
@@ -92,4 +163,7 @@ def ffmpeg(job: Job, cfg: Config) -> Artifact:
             str(final),
         ]
     )
-    return Artifact(final, "final", {"variation_fp": job.variation.fingerprint()})
+    return Artifact(final, "final", {
+        "variation_fp": job.variation.fingerprint(),
+        "background": background,
+    })

@@ -15,6 +15,10 @@ n = 16384
 r = 8
 p = 1
 
+[paths]
+library = "assets"        # 数字人 / 声音 / 背景 / BGM 的素材根目录
+output = "out"            # 成片输出目录
+
 [render]
 fps = 30
 resolution = "1080x1920"   # 9:16 for short-form vertical

@@ -40,11 +40,17 @@ class BatchCfg(BaseModel):
     bgm: list[str] = Field(default_factory=list)
 
 
+class PathsCfg(BaseModel):
+    library: str = "assets"
+    output: str = "out"
+
+
 class Config(BaseModel):
     pipeline: PipelineCfg = Field(default_factory=PipelineCfg)
     encryption: EncryptionCfg = Field(default_factory=EncryptionCfg)
     render: RenderCfg = Field(default_factory=RenderCfg)
     batch: BatchCfg = Field(default_factory=BatchCfg)
+    paths: PathsCfg = Field(default_factory=PathsCfg)
     backends: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
     @classmethod
