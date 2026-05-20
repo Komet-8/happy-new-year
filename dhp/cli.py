@@ -116,6 +116,28 @@ def serve(
     uvicorn.run(build_app(cfg), host=host, port=port, log_level="info")
 
 
+@app.command(name="app")
+def app_cmd(
+    config: Path = typer.Option(None, "--config", "-c"),
+    license_file: Path = typer.Option(None, "--license"),
+) -> None:
+    """启动桌面 App（原生窗口）。"""
+    from .desktop import run_desktop
+
+    cfg = _load(config, encrypt=False)
+    # 构建时若启用 license，公钥会通过环境变量编进 binary；运行期读 env 即可
+    import os as _os
+    pk = _os.environ.get("DHP_PUBKEY_PEM", "").encode() or None
+    run_desktop(cfg, public_key_pem=pk, license_path=str(license_file) if license_file else None)
+
+
+@app.command()
+def fingerprint() -> None:
+    """打印本机硬件指纹，用来申请 license。"""
+    from .license import fingerprint as fp
+    console.print(fp())
+
+
 def main() -> None:
     app()
 

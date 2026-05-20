@@ -9,3 +9,11 @@ out/
 work/
 dhp.toml
 *.dhp
+# 不要把签发私钥进 git
+build/keys/dhp_private.pem
+# Nuitka 编译产物
+dist/
+build/_app_entry.py
+*.build/
+*.onefile-build/
+*.dist/

@@ -11,3 +11,9 @@ jinja2>=3.1
 # whisperx
 # aeneas
 # edge-tts
+
+# Desktop app & packaging - install when building binary:
+# pywebview>=5.0
+# nuitka>=2.4
+# ordered-set
+# zstandard
