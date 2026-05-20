@@ -43,6 +43,68 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+
+# ---------- License 容器加密层 (v2) ----------
+#
+# v1 是明文 JSON（payload + 签名），任何人能 cat 看见客户姓名 / 有效期。
+# v2 在外面套一层 AES-256-GCM：密钥用 HKDF 从「归一化公钥指纹 + 文件 salt」
+# 派生，App 持有公钥就能算出。这只是混淆层，真正的防伪造在内层 RSA 签名。
+#
+# 文件布局：
+#   magic(4) "DHPL"
+#   version(1) = 0x02
+#   salt(16) | nonce(12) | ciphertext + tag
+#   ciphertext 解开后 = v1 JSON blob
+
+MAGIC = b"DHPL"
+V1 = 1   # 明文 JSON（保留兼容）
+V2 = 2   # AES-GCM 包装
+
+
+def _normalize_pubkey(pk_pem: bytes) -> bytes:
+    """剥掉 PEM 头尾、删空白，得到稳定的 base64 主体。"""
+    out: list[bytes] = []
+    for line in pk_pem.splitlines():
+        s = line.strip()
+        if s and not s.startswith(b"-----"):
+            out.append(s)
+    return b"".join(out)
+
+
+def _derive_key(pubkey_pem: bytes, salt: bytes) -> bytes:
+    master = hashlib.sha256(_normalize_pubkey(pubkey_pem)).digest()
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=b"DHPL-v2").derive(master)
+
+
+def _pack_v2(inner: bytes, pubkey_pem: bytes) -> bytes:
+    salt = os.urandom(16)
+    nonce = os.urandom(12)
+    key = _derive_key(pubkey_pem, salt)
+    header = MAGIC + bytes([V2]) + salt + nonce
+    ct = AESGCM(key).encrypt(nonce, inner, header)
+    return header + ct
+
+
+def _unpack(blob: bytes, pubkey_pem: bytes) -> bytes:
+    """统一入口：v2 解密返回 v1 JSON；v1 直接返回。"""
+    if blob[:4] == MAGIC:
+        version = blob[4]
+        if version != V2:
+            raise LicenseError(f"不支持的 license 版本: {version}")
+        salt = blob[5:21]
+        nonce = blob[21:33]
+        header = blob[:33]
+        ct = blob[33:]
+        key = _derive_key(pubkey_pem, salt)
+        try:
+            return AESGCM(key).decrypt(nonce, ct, header)
+        except Exception as e:
+            raise LicenseError(f"license 解密失败：{e}") from e
+    # v1: 直接是 JSON
+    return blob
 
 
 # ---------- 硬件指纹 ----------
@@ -117,8 +179,19 @@ class License:
         ).encode("utf-8")
 
 
-def sign_license(lic: License, private_key_pem: bytes, passphrase: bytes | None = None) -> bytes:
-    """签发方用：用私钥对 license payload 签名，输出 .dhpl 文件内容。"""
+def sign_license(
+    lic: License,
+    private_key_pem: bytes,
+    passphrase: bytes | None = None,
+    *,
+    public_key_pem: bytes | None = None,
+    encrypt: bool = True,
+) -> bytes:
+    """签发方用：用私钥对 payload 签名 → 内层 JSON → AES-GCM 加密（v2）。
+
+    encrypt=True（默认）：输出 v2 二进制容器，需要传 public_key_pem 派生密钥
+    encrypt=False：输出 v1 明文 JSON（仅调试/兼容用）
+    """
     sk = serialization.load_pem_private_key(private_key_pem, password=passphrase)
     if not isinstance(sk, rsa.RSAPrivateKey):
         raise TypeError("expected RSA private key")
@@ -128,11 +201,19 @@ def sign_license(lic: License, private_key_pem: bytes, passphrase: bytes | None 
         padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
         hashes.SHA256(),
     )
-    blob = {
-        "payload": json.loads(payload),
-        "signature": base64.b64encode(sig).decode(),
-    }
-    return json.dumps(blob, ensure_ascii=False, indent=2).encode("utf-8")
+    inner = json.dumps(
+        {"payload": json.loads(payload), "signature": base64.b64encode(sig).decode()},
+        ensure_ascii=False,
+    ).encode("utf-8")
+
+    if not encrypt:
+        return inner
+    if public_key_pem is None:
+        public_key_pem = sk.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+    return _pack_v2(inner, public_key_pem)
 
 
 # ---------- 验证（App 内调用）----------
@@ -148,9 +229,10 @@ def verify_license(
     expected_fp: str | None = None,
     now: int | None = None,
 ) -> License:
-    """验签 + 检查过期 + 比对硬件指纹。失败抛 LicenseError。"""
+    """验签 + 检查过期 + 比对硬件指纹。v1/v2 自动识别。失败抛 LicenseError。"""
+    inner = _unpack(license_blob, public_key_pem)
     try:
-        blob = json.loads(license_blob)
+        blob = json.loads(inner)
         payload = blob["payload"]
         sig = base64.b64decode(blob["signature"])
     except (json.JSONDecodeError, KeyError, ValueError) as e:

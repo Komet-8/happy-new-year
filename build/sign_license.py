@@ -28,7 +28,11 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=365)
     ap.add_argument("--features", default="render,batch,encrypt")
     ap.add_argument("--private-key", default="build/keys/dhp_private.pem")
+    ap.add_argument("--public-key", default="build/keys/dhp_public.pem",
+                    help="用于派生 v2 加密密钥；不存在则从私钥推导")
     ap.add_argument("--passphrase", default=None, help="私钥密码；不传则交互式询问；空字符串表示无密码")
+    ap.add_argument("--plaintext", action="store_true",
+                    help="输出 v1 明文 JSON（不推荐，调试用）")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -48,8 +52,11 @@ def main() -> None:
         expires_at=now + args.days * 86400,
         features=[f.strip() for f in args.features.split(",") if f.strip()],
     )
-    Path(args.out).write_bytes(sign_license(lic, sk_pem, pw))
-    print(f"已签发 license：{args.out}")
+    pk_pem = Path(args.public_key).read_bytes() if Path(args.public_key).exists() else None
+    Path(args.out).write_bytes(
+        sign_license(lic, sk_pem, pw, public_key_pem=pk_pem, encrypt=not args.plaintext)
+    )
+    print(f"已签发 license（{'v1 明文' if args.plaintext else 'v2 加密'}）：{args.out}")
     print(f"  客户：{lic.customer}")
     print(f"  机器：{lic.machine_fp}")
     print(f"  有效期至：{time.strftime('%Y-%m-%d', time.localtime(lic.expires_at))}")

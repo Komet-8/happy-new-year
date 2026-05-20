@@ -347,6 +347,80 @@ document.querySelectorAll(".tab").forEach((t) => {
   t.onclick = () => setTab(t.dataset.tab);
 });
 
+// ===== 环境检查 =====
+async function refreshSetup() {
+  if (!state.token) return;
+  const banner = document.getElementById("setup-banner");
+  const list = document.getElementById("sb-list");
+  const summary = document.getElementById("sb-summary");
+  try {
+    const data = await api("/api/setup/status");
+    const failed = data.checks.filter((c) => !c.ok);
+    banner.hidden = false;
+    banner.classList.toggle("ok", data.ok);
+    banner.classList.toggle("warn", !data.ok);
+    summary.textContent = data.ok
+      ? `所有环境检查通过（${data.checks.length} 项）`
+      : `${failed.length} / ${data.checks.length} 项未通过，点开看修复方法`;
+    list.innerHTML = "";
+    for (const c of data.checks) {
+      const row = document.createElement("div");
+      row.className = "sb-item";
+      row.innerHTML = `
+        <div class="sb-icon ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'}</div>
+        <div>
+          <div class="sb-name">${escapeHtml(c.name)}</div>
+          <div class="sb-detail">${escapeHtml(c.detail || '')}</div>
+          ${c.ok || !c.fix ? '' : `<div class="sb-fix">→ ${escapeHtml(c.fix)}</div>`}
+        </div>
+      `;
+      list.appendChild(row);
+    }
+    // 有失败项默认展开
+    if (!data.ok) showSetupList(true);
+  } catch (e) {
+    banner.hidden = false;
+    banner.classList.add("warn");
+    summary.textContent = "无法加载环境检查：" + e.message;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function showSetupList(open) {
+  const list = document.getElementById("sb-list");
+  const btn = document.getElementById("sb-toggle");
+  list.hidden = !open;
+  btn.textContent = open ? "收起" : "展开";
+}
+document.getElementById("sb-toggle").onclick = () => {
+  const list = document.getElementById("sb-list");
+  showSetupList(list.hidden);
+};
+
 // ===== 初始化 =====
 document.getElementById("dz-hint").textContent = KIND_HINTS.avatars;
-if (state.token) refreshPickers();
+if (state.token) {
+  refreshPickers();
+  refreshSetup();
+}
+
+// URL ?token=xxx 自动注入（桌面模式）
+const params = new URLSearchParams(location.search);
+const urlToken = params.get("token");
+if (urlToken && !state.token) {
+  state.token = urlToken;
+  localStorage.setItem("dhp.token", urlToken);
+  document.getElementById("token").value = urlToken;
+  refreshPickers();
+  refreshSetup();
+}
+
+// 保存令牌后也跑一次检查
+document.getElementById("save-token").addEventListener("click", refreshSetup);

@@ -66,8 +66,10 @@ def test_expired_rejected() -> None:
 
 
 def test_tampered_payload_rejected() -> None:
+    """用 v1 明文形式测内层 RSA 签名拒绝篡改的能力。v2 的外层 AES 篡改
+    在 test_license_v2 里单独覆盖。"""
     sk, pk = _gen_keypair()
-    blob = sign_license(_lic(), sk)
+    blob = sign_license(_lic(), sk, encrypt=False)
     data = json.loads(blob)
     data["payload"]["features"] = ["render", "batch", "enterprise"]   # 偷偷加权限
     bad = json.dumps(data).encode()

@@ -161,3 +161,14 @@ def test_encrypt_requires_passphrase(app_client) -> None:
         data={"script": "x", "encrypt": "true"},
     )
     assert r.status_code == 400
+
+
+def test_setup_status_returns_checks(app_client) -> None:
+    client, _ = app_client
+    r = client.get("/api/setup/status", headers=_auth())
+    assert r.status_code == 200
+    body = r.json()
+    assert "ok" in body and "checks" in body
+    assert len(body["checks"]) >= 5
+    for c in body["checks"]:
+        assert "name" in c and "ok" in c

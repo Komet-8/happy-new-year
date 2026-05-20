@@ -276,6 +276,49 @@ button.ghost:hover { color: var(--text); border-color: var(--border-hi); }
   border: 1px dashed var(--border); border-radius: var(--radius);
 }
 
+/* ===== 环境检查 Banner ===== */
+.setup-banner {
+  background: linear-gradient(180deg, var(--bg-card), var(--bg-card-hi));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 22px;
+  animation: fadeIn .25s ease;
+}
+.setup-banner.warn  { border-color: rgba(255,181,71,.4); background: rgba(255,181,71,.05); }
+.setup-banner.ok    { border-color: rgba(43,208,127,.4); background: rgba(43,208,127,.05); }
+
+.sb-head { display: flex; justify-content: space-between; align-items: center; }
+.sb-title { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.sb-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 4px rgba(255,181,71,.18);
+}
+.setup-banner.ok .sb-dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(43,208,127,.18); }
+.setup-banner.warn .sb-dot { background: var(--warn); }
+.ghost.small { padding: 5px 12px; font-size: 12px; }
+
+.sb-list { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.sb-item {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.sb-icon { font-weight: bold; font-size: 16px; line-height: 20px; text-align: center; }
+.sb-icon.ok  { color: var(--ok); }
+.sb-icon.bad { color: var(--danger); }
+.sb-item .sb-name { font-weight: 500; font-size: 13px; color: var(--text); }
+.sb-item .sb-detail { font-size: 12px; color: var(--text-dim); margin-top: 2px;
+                      font-family: ui-monospace, monospace; word-break: break-all; }
+.sb-item .sb-fix { font-size: 12px; color: var(--accent); margin-top: 4px;
+                   font-family: ui-monospace, monospace; word-break: break-all; }
+
 /* ===== 任务队列 ===== */
 .jobs-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom: 16px; }
 .jobs-head h3 { margin: 0; font-size: 15px; }

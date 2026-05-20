@@ -59,10 +59,29 @@ python build/sign_license.py \
 
 启动 App 会自动检查这个文件。
 
+## License 文件格式（v2）
+
+签发出的 `.dhpl` 是**二进制加密容器**，外人 cat / 文本编辑器打开都是
+不可读字节。结构：
+
+```
+magic "DHPL" | version=0x02 | salt(16) | nonce(12) | AES-GCM(JSON+签名)
+```
+
+内层是 RSA-PSS 签名后的 JSON。外层 AES 密钥由公钥指纹 HKDF 派生，
+App 持有公钥就能解开（公钥已编进 binary）。这是**混淆层**——加上后：
+
+- 用户用文本编辑器看不到客户名、有效期等字段
+- 修改任一字节会被 GCM tag 拒绝
+- 真正的防伪造仍由内层 RSA 签名保证
+
+需要纯明文 v1（调试用）：加 `--plaintext` 参数。
+
 ## 安全等级
 
 这套方案的实际防护力：
 - ✅ **RSA-2048 PSS 签名**：私钥不泄露的前提下，license 无法伪造
+- ✅ **AES-256-GCM 容器**：license 文件外观完全不可读
 - ✅ **硬件绑定**：license 拷贝到别的机器无法启动
 - ✅ **Nuitka 编译**：Python 源码 → C++ → 机器码，不是 PyInstaller 那种解压
 - ✅ **过期自动失效**：到期后即便机器对、签名对也拒绝

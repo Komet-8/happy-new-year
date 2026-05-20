@@ -19,6 +19,7 @@ from .config import Config
 from .job import Variation
 from .jobs_store import JobRecord, JobStore
 from .library import KINDS, Library
+from .setup_check import check_all
 
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -146,6 +147,15 @@ def build_app(cfg: Config) -> FastAPI:
         if not a:
             raise HTTPException(404, "asset not found")
         return FileResponse(a.path, media_type=a.mime)
+
+    # ---------- 环境检查 ----------
+    @api.get("/api/setup/status")
+    def setup_status(_: None = Depends(auth)) -> dict:
+        results = [r.to_dict() for r in check_all(cfg)]
+        return {
+            "ok": all(r["ok"] for r in results),
+            "checks": results,
+        }
 
     # ---------- 任务 ----------
     @api.post("/api/jobs")
