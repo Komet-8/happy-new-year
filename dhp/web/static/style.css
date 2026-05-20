@@ -362,3 +362,54 @@ button.ghost:hover { color: var(--text); border-color: var(--border-hi); }
 .job-actions a { color: var(--accent); text-decoration: none; font-size: 13px; }
 .job-actions a:hover { text-decoration: underline; }
 .job-err { color: var(--danger); font-size: 12px; margin-top: 6px; font-family: ui-monospace, monospace; }
+
+/* 实时日志区（"深度思考"那个视觉） */
+.job-log {
+  margin-top: 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: 12px/1.6 ui-monospace, "SF Mono", Consolas, monospace;
+  color: var(--text-dim);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.job-log .lg-line { display: grid; grid-template-columns: 60px 70px 1fr; gap: 8px; }
+.job-log .lg-time { color: var(--text-mute); }
+.job-log .lg-stage { color: var(--accent); font-weight: 500; }
+.job-log .lg-text { color: var(--text); white-space: pre-wrap; word-break: break-word; }
+
+/* 上传结果 */
+.upload-result {
+  margin-bottom: 18px; padding: 12px 16px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); font-size: 13px;
+}
+.upload-result .ur-accepted { color: var(--ok); }
+.upload-result .ur-rejected { color: var(--warn); margin-top: 4px; }
+
+/* 输出比例下拉 */
+.select {
+  width: 100%; padding: 10px 12px;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: 13px; outline: none; cursor: pointer;
+}
+.select:focus { border-color: var(--accent); }
+
+/* 诊断面板 */
+.diag-panel {
+  margin-bottom: 16px; padding: 16px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius); font-size: 12px;
+}
+.diag-panel .dg-section { margin-bottom: 12px; }
+.diag-panel .dg-title { color: var(--accent); font-weight: 600; margin-bottom: 6px; font-size: 12.5px; }
+.diag-panel pre { margin: 0; font-size: 11.5px; color: var(--text-dim);
+                  white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; }
+.diag-panel .dg-hint { color: var(--warn); padding: 8px 12px;
+                       background: rgba(255,181,71,.08); border-radius: 6px;
+                       margin-top: 6px; }

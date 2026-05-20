@@ -19,6 +19,13 @@ log = logging.getLogger("dhp.jobs")
 
 
 @dataclass
+class LogLine:
+    ts: float
+    stage: str
+    text: str
+
+
+@dataclass
 class JobRecord:
     id: str
     script: str
@@ -27,6 +34,7 @@ class JobRecord:
     background_id: str | None
     bgm_id: str | None
     encrypt: bool
+    resolution: str = "1080x1920"
     status: str = "queued"   # queued | running | done | failed
     progress: float = 0.0
     stage: str = ""          # 当前阶段名
@@ -35,9 +43,12 @@ class JobRecord:
     created_at: float = field(default_factory=time.time)
     started_at: float | None = None
     finished_at: float | None = None
+    # 实时状态消息流：每条带时间戳和当时阶段
+    messages: list[LogLine] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        return d
 
 
 # 流水线阶段进度权重，加起来 = 1.0
@@ -90,6 +101,18 @@ class JobStore:
                 break
             acc += w
         self.update(jid, stage=stage_name, progress=round(acc, 3))
+
+    def log(self, jid: str, text: str, *, stage: str | None = None) -> None:
+        """记一条状态消息（前端实时滚动展示）。"""
+        with self._lock:
+            rec = self._jobs.get(jid)
+            if not rec:
+                return
+            rec.messages.append(LogLine(ts=time.time(), stage=stage or rec.stage, text=text))
+            # 保留最近 200 条，避免长任务内存爆
+            if len(rec.messages) > 200:
+                rec.messages = rec.messages[-200:]
+        log.info("[%s/%s] %s", jid, stage or rec.stage, text)
 
     def _loop(self) -> None:
         while True:

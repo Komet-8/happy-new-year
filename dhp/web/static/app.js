@@ -139,6 +139,7 @@ document.getElementById("render-btn").onclick = async () => {
   if (state.picked.avatar) fd.append("avatar_id", state.picked.avatar);
   if (state.picked.background) fd.append("background_id", state.picked.background);
   if (state.picked.bgm) fd.append("bgm_id", state.picked.bgm);
+  fd.append("resolution", document.getElementById("resolution").value);
   fd.append("encrypt", encrypt ? "true" : "false");
   if (encrypt) fd.append("passphrase", passphrase);
 
@@ -156,12 +157,14 @@ document.getElementById("render-batch-btn").onclick = async () => {
   if (!text) return flash("请先填写脚本", "err");
   const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   if (parts.length <= 1) return flash("用空行分段后才能批量提交", "err");
+  const res = document.getElementById("resolution").value;
   for (const p of parts) {
     const fd = new FormData();
     fd.append("script", p);
     if (state.picked.avatar) fd.append("avatar_id", state.picked.avatar);
     if (state.picked.background) fd.append("background_id", state.picked.background);
     if (state.picked.bgm) fd.append("bgm_id", state.picked.bgm);
+    fd.append("resolution", res);
     try { await api("/api/jobs", { method: "POST", body: fd }); }
     catch (e) { flash("提交失败：" + e.message, "err"); return; }
   }
@@ -183,11 +186,6 @@ document.querySelectorAll(".lib-tab").forEach((b) => {
     document.querySelectorAll(".lib-tab").forEach((t) =>
       t.classList.toggle("active", t === b)
     );
-    document.getElementById("dz-hint").textContent = KIND_HINTS[state.libraryKind];
-    const isAvatar = state.libraryKind === "avatars";
-    const isVoice = state.libraryKind === "voices";
-    document.querySelector('#upload-opts label').style.display = isAvatar ? "" : "none";
-    document.getElementById("opt-prompt").style.display = isVoice ? "" : "none";
     refreshLibrary();
   };
 });
@@ -209,19 +207,35 @@ dz.addEventListener("drop", (e) => {
 
 async function doUpload(files) {
   if (!state.token) return alert("请先填写访问令牌");
-  const kind = state.libraryKind;
-  const chroma = document.getElementById("opt-chroma").checked;
-  const prompt = document.getElementById("opt-prompt").value;
-  for (const f of files) {
-    try {
-      await uploadAsset(kind, f, { chroma_key: chroma, prompt_text: prompt });
-    } catch (e) {
-      alert(`上传 ${f.name} 失败：` + e.message);
-      break;
-    }
+  if (!files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  try {
+    const result = await api("/api/upload", { method: "POST", body: fd });
+    showUploadResult(result);
+  } catch (e) {
+    alert("批量上传失败：" + e.message);
   }
   refreshLibrary();
   refreshPickers();
+}
+
+function showUploadResult(result) {
+  const box = document.getElementById("upload-result");
+  box.hidden = false;
+  const byKind = {};
+  for (const it of result.accepted) {
+    byKind[it.kind] = (byKind[it.kind] || 0) + 1;
+  }
+  const acceptedTxt = Object.entries(byKind)
+    .map(([k, n]) => `${KIND_LABELS[k]} ${n} 个`).join(" · ");
+  let html = `<div class="ur-accepted">✓ 已接收：${acceptedTxt || '无'}</div>`;
+  if (result.rejected.length) {
+    html += `<div class="ur-rejected">⚠ 跳过：${result.rejected.map(r =>
+      `${r.name}（${r.reason}）`).join("、")}</div>`;
+  }
+  box.innerHTML = html;
+  setTimeout(() => { box.hidden = true; }, 8000);
 }
 
 async function refreshLibrary() {
@@ -230,27 +244,39 @@ async function refreshLibrary() {
   const grid = document.getElementById("asset-grid");
   grid.innerHTML = `<div class="empty">加载中…</div>`;
   try {
-    const list = await api(`/api/library/${kind}`);
-    state.assets[kind] = list;
+    let list;
+    if (kind === "all") {
+      // 合并四类
+      const [av, vo, bg, mu] = await Promise.all([
+        api("/api/library/avatars"),
+        api("/api/library/voices"),
+        api("/api/library/backgrounds"),
+        api("/api/library/bgm"),
+      ]);
+      list = [...av, ...vo, ...bg, ...mu]
+        .sort((a, b) => b.created_at - a.created_at);
+    } else {
+      list = await api(`/api/library/${kind}`);
+      state.assets[kind] = list;
+    }
     grid.innerHTML = "";
     if (list.length === 0) {
-      grid.innerHTML = `<div class="empty">${KIND_LABELS[kind]}还是空的，上传一些素材吧</div>`;
+      grid.innerHTML = `<div class="empty">${KIND_LABELS[kind] || '素材库'}还是空的，上传一些素材吧</div>`;
       return;
     }
     const tpl = document.getElementById("t-asset-card");
     for (const a of list) {
       const node = tpl.content.cloneNode(true);
-      const card = node.querySelector(".asset");
       const thumb = node.querySelector(".thumb");
       node.querySelector(".name").textContent = a.name;
       const sizeKb = (a.size / 1024).toFixed(0);
-      const extraBits = [];
+      const extraBits = [KIND_LABELS[a.kind]];
       if (a.extra?.chroma_key) extraBits.push("绿幕");
       if (a.extra?.prompt_text) extraBits.push("含提示文本");
       node.querySelector(".sub").textContent =
-        `${sizeKb} KB · ${a.mime}` + (extraBits.length ? " · " + extraBits.join(" / ") : "");
+        `${sizeKb} KB · ${extraBits.join(" / ")}`;
       if (a.mime.startsWith("image/")) {
-        thumb.style.backgroundImage = `url(/api/library/${kind}/${a.id}/file)`;
+        thumb.style.backgroundImage = `url(/api/library/${a.kind}/${a.id}/file)`;
       } else if (a.mime.startsWith("video/")) {
         thumb.textContent = "▶ 视频";
       } else if (a.mime.startsWith("audio/")) {
@@ -258,7 +284,7 @@ async function refreshLibrary() {
       }
       node.querySelector(".del").onclick = async () => {
         if (!confirm(`删除「${a.name}」？`)) return;
-        try { await api(`/api/library/${kind}/${a.id}`, { method: "DELETE" }); refreshLibrary(); refreshPickers(); }
+        try { await api(`/api/library/${a.kind}/${a.id}`, { method: "DELETE" }); refreshLibrary(); refreshPickers(); }
         catch (e) { alert("删除失败：" + e.message); }
       };
       grid.appendChild(node);
@@ -276,6 +302,9 @@ const STAGE_LABEL = {
 const STATUS_LABEL = {
   queued: "排队中", running: "渲染中", done: "完成", failed: "失败",
 };
+
+// 记住已展开日志的任务 id（刷新不丢状态）
+const expandedLogs = new Set();
 
 async function refreshJobs() {
   if (!state.token) return;
@@ -301,21 +330,48 @@ async function refreshJobs() {
         Math.min(100, Math.round((j.progress || 0) * 100)) + "%";
       node.querySelector(".job-stage").textContent =
         j.status === "running" ? (STAGE_LABEL[j.stage] || j.stage) : "";
+
+      // 日志按钮（运行中默认展开，完成后默认收起）
+      const logBox = node.querySelector(".job-log");
+      const logBtn = node.querySelector(".log-toggle");
+      const hasMessages = (j.messages || []).length > 0;
+      if (hasMessages) {
+        logBtn.hidden = false;
+        const shouldOpen = expandedLogs.has(j.id) || j.status === "running";
+        if (shouldOpen) {
+          expandedLogs.add(j.id);
+          logBox.hidden = false;
+          logBtn.textContent = "隐藏日志";
+          renderLog(logBox, j.messages);
+        } else {
+          logBtn.textContent = "显示日志";
+        }
+        logBtn.onclick = () => {
+          const open = logBox.hidden;
+          logBox.hidden = !open;
+          logBtn.textContent = open ? "隐藏日志" : "显示日志";
+          if (open) { expandedLogs.add(j.id); renderLog(logBox, j.messages); }
+          else expandedLogs.delete(j.id);
+        };
+      }
+
+      // 完成态：另存为 + 直接下载
       const a = node.querySelector(".download");
+      const saveBtn = node.querySelector(".save-as");
       if (j.status === "done" && j.output) {
-        a.href = `/api/jobs/${j.id}/download`;
+        const filename = j.output.split(/[\\/]/).pop();
         a.hidden = false;
-        // 通过 fetch 带 token，再触发下载
+        a.href = "#";
         a.onclick = async (e) => {
           e.preventDefault();
           const blob = await api(`/api/jobs/${j.id}/download`);
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = j.output.split("/").pop();
-          link.click();
-          URL.revokeObjectURL(url);
+          triggerDownload(blob, filename);
         };
+        // 优先用 File System Access API（Chrome/Edge）让用户选保存位置
+        if (window.showSaveFilePicker) {
+          saveBtn.hidden = false;
+          saveBtn.onclick = () => saveAs(j.id, filename);
+        }
       }
       if (j.error) node.querySelector(".job-err").textContent = j.error;
       list.appendChild(node);
@@ -323,6 +379,87 @@ async function refreshJobs() {
   } catch (e) {
     list.innerHTML = `<div class="empty">加载失败：${e.message}</div>`;
   }
+}
+
+function renderLog(box, messages) {
+  box.innerHTML = messages.map((m) => {
+    const d = new Date(m.ts * 1000);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return `<div class="lg-line">
+      <span class="lg-time">${hh}:${mm}:${ss}</span>
+      <span class="lg-stage">${escapeHtml(m.stage || '-')}</span>
+      <span class="lg-text">${escapeHtml(m.text)}</span>
+    </div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function saveAs(jid, filename) {
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: filename,
+      types: [{ description: "视频/加密文件",
+                accept: { "application/octet-stream": [".mp4", ".dhp"] }}],
+    });
+    const blob = await api(`/api/jobs/${jid}/download`);
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+  } catch (e) {
+    if (e.name !== "AbortError") alert("保存失败：" + e.message);
+  }
+}
+
+// ===== 诊断面板 =====
+document.getElementById("diag-btn").onclick = async () => {
+  const panel = document.getElementById("diag-panel");
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.innerHTML = "加载中…";
+  try {
+    const d = await api("/api/diagnose");
+    panel.innerHTML = renderDiag(d);
+  } catch (e) {
+    panel.innerHTML = `<div class="dg-hint">加载失败：${e.message}</div>`;
+  }
+};
+
+function renderDiag(d) {
+  const torch = d.torch;
+  const gpus = d.gpus || [];
+  const sys = d.system;
+  const cfg = d.config;
+  const hints = (d.hints || []).map(h => `<div class="dg-hint">⚠ ${escapeHtml(h)}</div>`).join("");
+  return `
+    ${hints || '<div style="color:var(--ok)">✓ 未发现明显问题</div>'}
+    <div class="dg-section">
+      <div class="dg-title">PyTorch</div>
+      <pre>${escapeHtml(JSON.stringify(torch, null, 2))}</pre>
+    </div>
+    <div class="dg-section">
+      <div class="dg-title">GPU 实时状态（nvidia-smi）</div>
+      <pre>${gpus.length ? escapeHtml(JSON.stringify(gpus, null, 2)) : '未检测到 GPU 或 nvidia-smi 不可用'}</pre>
+    </div>
+    <div class="dg-section">
+      <div class="dg-title">系统</div>
+      <pre>${escapeHtml(JSON.stringify(sys, null, 2))}</pre>
+    </div>
+    <div class="dg-section">
+      <div class="dg-title">流水线配置</div>
+      <pre>${escapeHtml(JSON.stringify(cfg, null, 2))}</pre>
+    </div>
+  `;
 }
 
 function formatTime(j) {

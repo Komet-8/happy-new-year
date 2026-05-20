@@ -70,6 +70,18 @@
           </div>
 
           <div class="field">
+            <label>输出比例</label>
+            <select id="resolution" class="select">
+              <option value="1080x1920">竖屏 9:16 · 1080×1920（抖音/小红书）</option>
+              <option value="1920x1080">横屏 16:9 · 1920×1080（B站/YouTube）</option>
+              <option value="1080x1080">方形 1:1 · 1080×1080（朋友圈）</option>
+              <option value="1080x1350">竖屏 4:5 · 1080×1350（Ins）</option>
+              <option value="720x1280">竖屏 9:16 低码 · 720×1280（快速测试）</option>
+            </select>
+            <div class="hint" style="margin-top:6px">素材尺寸不一致会自动 letterbox/裁剪</div>
+          </div>
+
+          <div class="field">
             <label class="row">
               <input type="checkbox" id="encrypt">
               <span>加密成片为 .dhp</span>
@@ -100,7 +112,8 @@
     <!-- ========= 素材库 ========= -->
     <section id="panel-library" class="panel">
       <div class="lib-tabs">
-        <button class="lib-tab active" data-kind="avatars">数字人</button>
+        <button class="lib-tab active" data-kind="all">全部</button>
+        <button class="lib-tab" data-kind="avatars">数字人</button>
         <button class="lib-tab" data-kind="voices">声音样本</button>
         <button class="lib-tab" data-kind="backgrounds">背景</button>
         <button class="lib-tab" data-kind="bgm">背景音乐</button>
@@ -111,16 +124,16 @@
           <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
             <path fill="currentColor" d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 17h14v3H5z"/>
           </svg>
-          <p>把文件拖到这里，或 <button id="pick-file" class="link">选择文件</button> 上传</p>
-          <p class="hint" id="dz-hint">数字人：png/jpg/mp4，绿幕请勾选"绿幕抠像"</p>
+          <p>把文件拖到这里（可批量），系统按文件类型自动分到数字人/声音/背景/BGM</p>
+          <p class="hint" id="dz-hint">视频→数字人 · 图片→背景 · 文件名含 face/头像→数字人 · 含 bg/背景→背景 · 含 voice/样本→声音样本</p>
           <div id="upload-opts" class="row gap">
-            <label class="row gap"><input type="checkbox" id="opt-chroma"> 绿幕抠像</label>
-            <input id="opt-prompt" type="text" placeholder="（声音）提示文本，例如：您好这是一段示例" style="display:none">
+            <button id="pick-file" class="ghost">选择文件</button>
           </div>
           <input id="file-input" type="file" hidden multiple>
         </div>
       </div>
 
+      <div id="upload-result" class="upload-result" hidden></div>
       <div id="asset-grid" class="grid-assets"></div>
     </section>
 
@@ -128,8 +141,12 @@
     <section id="panel-jobs" class="panel">
       <div class="jobs-head">
         <h3>任务队列</h3>
-        <span class="hint">每 2 秒自动刷新</span>
+        <div class="row gap">
+          <button id="diag-btn" class="ghost small">运行时诊断 →</button>
+          <span class="hint">每 2 秒自动刷新</span>
+        </div>
       </div>
+      <div id="diag-panel" class="diag-panel" hidden></div>
       <div id="job-list" class="job-list"></div>
     </section>
   </main>
@@ -165,9 +182,12 @@
     <div class="job-bottom">
       <span class="job-stage"></span>
       <div class="job-actions">
-        <a class="download" hidden>下载</a>
+        <button class="ghost small log-toggle" hidden>显示日志</button>
+        <button class="primary small save-as" hidden>另存为…</button>
+        <a class="download" hidden>直接下载</a>
       </div>
     </div>
+    <div class="job-log" hidden></div>
     <div class="job-err"></div>
   </div>
 </template>

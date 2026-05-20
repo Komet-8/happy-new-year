@@ -38,6 +38,33 @@ _ALLOWED: dict[Kind, tuple[str, ...]] = {
 }
 
 
+def classify(mime: str, filename: str = "") -> Kind | None:
+    """按 mime 推断该文件应该进哪个素材类目。
+
+    avatars/backgrounds 都接受 image+video，规则：
+    - 视频 mp4/mov 默认进 avatars（人物视频驱动用），除非文件名包含 bg/背景
+    - 图片默认进 backgrounds，除非文件名包含 face/portrait/avatar/数字人
+    - 音频按文件名包含 voice/clone/样本 进 voices，否则 bgm
+    """
+    name = filename.lower()
+    if mime.startswith("video/"):
+        if any(kw in name for kw in ("bg", "background", "背景")):
+            return "backgrounds"
+        return "avatars"
+    if mime.startswith("image/"):
+        if any(kw in name for kw in ("face", "portrait", "avatar", "数字人", "人物", "头像")):
+            return "avatars"
+        if any(kw in name for kw in ("bg", "background", "背景")):
+            return "backgrounds"
+        # 默认走 backgrounds（图片通常做背景多）；用户可以在上传后改类目
+        return "backgrounds"
+    if mime.startswith("audio/"):
+        if any(kw in name for kw in ("voice", "clone", "样本", "人声", "提示")):
+            return "voices"
+        return "bgm"
+    return None
+
+
 @dataclass
 class Asset:
     id: str
