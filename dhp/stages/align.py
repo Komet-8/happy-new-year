@@ -8,11 +8,14 @@ both support text-anchored alignment.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from ..config import Config
 from ..job import Artifact, Job
 from ._shell import run
+
+_RUNNER = Path(__file__).parent / "_whisperx_runner.py"
 
 
 def _seconds_to_srt(t: float) -> str:
@@ -59,10 +62,13 @@ def whisperx(job: Job, cfg: Config) -> Artifact:
     audio = job.artifacts["audio"].path
     out_dir = job.workdir / "align"
     out_dir.mkdir(exist_ok=True)
-    # whisperx --align_model can align provided text via the segments JSON
+    # 用 wrapper 启动 whisperx，规避 PyTorch 2.6+ 的 weights_only 默认 True
+    # 导致 pyannote checkpoint 加载失败的问题
+    python = cb.get("python", sys.executable)
     run(
         [
-            "whisperx", str(audio),
+            python, str(_RUNNER),
+            str(audio),
             "--model", cb.get("model", "large-v3"),
             "--language", cb.get("language", "zh"),
             "--device", cb.get("device", "cuda"),

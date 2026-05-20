@@ -7,6 +7,7 @@ the end card.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from ..config import Config
@@ -24,9 +25,11 @@ def musetalk(job: Job, cfg: Config) -> Artifact:
     avatar = _avatar_for(job, cfg, cb.get("avatar_image", "avatars/default.png"))
     audio = job.artifacts["audio"].path
     out_mp4 = job.workdir / "lipsync.mp4"
+    # MuseTalk 通常装在独立 venv（依赖 mmpose / mmdet），通过 python 字段指定
+    python = cb.get("python", sys.executable)
     run(
         [
-            "python", "-m", "scripts.inference",
+            python, "-m", "scripts.inference",
             "--video_path", avatar,
             "--audio_path", str(audio),
             "--bbox_shift", str(cb.get("bbox_shift", 0)),
@@ -43,9 +46,10 @@ def sadtalker(job: Job, cfg: Config) -> Artifact:
     repo = Path(cb.get("repo", "/opt/SadTalker"))
     avatar = _avatar_for(job, cfg, cb.get("avatar_image", "avatars/default.png"))
     audio = job.artifacts["audio"].path
+    python = cb.get("python", sys.executable)
     run(
         [
-            "python", "inference.py",
+            python, "inference.py",
             "--source_image", avatar,
             "--driven_audio", str(audio),
             "--result_dir", str(job.workdir),

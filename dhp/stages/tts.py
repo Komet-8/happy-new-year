@@ -7,6 +7,7 @@ lets the GPU work happen in its own Python env.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from ..config import Config
@@ -20,9 +21,10 @@ def cosyvoice2(job: Job, cfg: Config) -> Artifact:
     out_wav = job.workdir / "voice.wav"
     text_file = job.workdir / "script.txt"
     text_file.write_text(job.script_text, encoding="utf-8")
+    python = cb.get("python", sys.executable)
     run(
         [
-            "python", "-m", "cosyvoice.cli.infer",
+            python, "-m", "cosyvoice.cli.infer",
             "--mode", "zero_shot",
             "--text_file", str(text_file),
             "--prompt_wav", cb["voice_prompt"],
@@ -38,9 +40,10 @@ def indextts2(job: Job, cfg: Config) -> Artifact:
     cb = cfg.backend("indextts2")
     repo = Path(cb.get("repo", "/opt/IndexTTS2"))
     out_wav = job.workdir / "voice.wav"
+    python = cb.get("python", sys.executable)
     run(
         [
-            "python", "-m", "indextts.cli",
+            python, "-m", "indextts.cli",
             "--speaker", cb.get("speaker", "default"),
             "--text", job.script_text,
             "--out", str(out_wav),

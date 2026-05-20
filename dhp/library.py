@@ -21,10 +21,32 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Literal
+
+
+def _to_wav(data: bytes, filename: str) -> tuple[bytes, str, str]:
+    """用 ffmpeg 把任意音频转成 16kHz 单声道 WAV（CosyVoice2 的常用输入格式）。"""
+    if not shutil.which("ffmpeg"):
+        raise ValueError("需要 ffmpeg 把音频转 wav，但系统找不到 ffmpeg")
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / ("in" + Path(filename).suffix.lower() or ".bin")
+        dst = Path(td) / "out.wav"
+        src.write_bytes(data)
+        proc = subprocess.run(
+            ["ffmpeg", "-y", "-i", str(src),
+             "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)],
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            raise ValueError(
+                f"音频转 wav 失败：{proc.stderr.decode('utf-8', errors='ignore')[-300:]}"
+            )
+        return dst.read_bytes(), Path(filename).stem + ".wav", "audio/wav"
 
 Kind = Literal["avatars", "voices", "backgrounds", "bgm"]
 KINDS: tuple[Kind, ...] = ("avatars", "voices", "backgrounds", "bgm")
@@ -109,6 +131,10 @@ class Library:
             raise ValueError(f"unknown asset kind: {kind}")
         if not self._allowed(kind, mime):
             raise ValueError(f"mime {mime} not allowed for {kind}")
+        # 声音样本（voices）只能是 wav，CosyVoice2 不接受 mp3。
+        # 用户传 mp3 时，自动用 ffmpeg 转码为 wav，再存盘
+        if kind == "voices" and (mime != "audio/wav" or not filename.lower().endswith(".wav")):
+            data, filename, mime = _to_wav(data, filename)
         # id = 内容哈希前缀，相同内容自动去重
         h = hashlib.sha256(data).hexdigest()[:12]
         suffix = Path(filename).suffix.lower() or ""

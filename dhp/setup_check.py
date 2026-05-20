@@ -114,6 +114,38 @@ def _check_paths(cfg: Config) -> CheckResult:
     return CheckResult("素材库可写", True, str(lib))
 
 
+def _check_musetalk_deps(cb_musetalk: dict) -> CheckResult:
+    """用 MuseTalk 配置的 python 解释器跑 import 检查它需要的几个核心依赖。"""
+    py = cb_musetalk.get("python")
+    if not py:
+        return CheckResult("MuseTalk 依赖检查", True, "未配置 musetalk.python，跳过")
+    if not shutil.which(py) and not Path(py).exists():
+        return CheckResult(
+            "MuseTalk 依赖检查", False,
+            f"配置的 python 不存在：{py}",
+            "检查 dhp.toml 里 [backends.musetalk] python 的路径",
+        )
+    missing: list[str] = []
+    for pkg in ("torch", "mmpose", "mmdet", "mmcv", "transformers"):
+        try:
+            r = subprocess.run(
+                [py, "-c", f"import {pkg}"], capture_output=True, timeout=15,
+            )
+            if r.returncode != 0:
+                missing.append(pkg)
+        except Exception:
+            missing.append(pkg)
+    if missing:
+        return CheckResult(
+            "MuseTalk 依赖检查", False,
+            f"{py} 里缺少：{', '.join(missing)}",
+            f"激活 MuseTalk venv 后跑：pip install {' '.join(missing)}"
+            f"（注意 mmcv / mmpose / mmdet 装起来有坑，推荐用官方 openmim："
+            f"pip install -U openmim && mim install mmcv mmpose mmdet）",
+        )
+    return CheckResult("MuseTalk 依赖检查", True, f"{py} 里 mmpose/mmdet/mmcv 齐全")
+
+
 def check_all(cfg: Config) -> list[CheckResult]:
     cb = cfg.backends
     return [
@@ -121,6 +153,7 @@ def check_all(cfg: Config) -> list[CheckResult]:
         _check_ffmpeg(),
         _check_cjk_font(),
         _check_module("whisperx", "WhisperX", "pip install whisperx"),
+        _check_module("omegaconf", "OmegaConf（WhisperX 间接依赖）", "pip install omegaconf"),
         _check_repo(
             cb.get("cosyvoice2", {}).get("repo"),
             "CosyVoice2 仓库", "cosyvoice",
@@ -133,5 +166,6 @@ def check_all(cfg: Config) -> list[CheckResult]:
             "git clone https://github.com/TMElyralab/MuseTalk"
             " 并下载 musetalk / sd-vae-ft-mse / DWPose 权重",
         ),
+        _check_musetalk_deps(cb.get("musetalk", {})),
         _check_paths(cfg),
     ]

@@ -59,6 +59,9 @@ language = "zho"
 
 [backends.musetalk]
 repo = "/opt/MuseTalk"
+# MuseTalk 通常装在独立 venv（依赖 mmpose、mmdet）。指定它的 python：
+# python = "/root/dhp-stack/musetalk-venv/bin/python"     (Linux/WSL)
+# python = "C:/dhp-stack/musetalk-venv/Scripts/python.exe" (Windows)
 avatar_image = "avatars/doc_a.png"
 bbox_shift = 0
 
